@@ -1,0 +1,22 @@
+{#
+    A language picker and a Listen button for one set of takes.
+
+    {% include '@SurvosCicerone/listen.html.twig' with {
+        tracks: {en: [{line: '01b', src: '/guide/…/01b-….mp3', seconds: 9.2}], es: […]},
+        labels: {en: 'English', es: 'Español'},
+        listen: 'Listen',
+    } %}
+
+    Lines elsewhere in the same element can carry their own buttons:
+        <button data-action="{{ survos_stimulus('cicerone-bundle', 'listen') }}#playLine" data-{{ … }}-line-param="06c">
+    Wrap the include and the lines in one element that carries the controller to use that.
+#}
+{% set controller = survos_stimulus('cicerone-bundle', 'listen') %}
+<div class="cicerone-listen" {{ stimulus_controller(controller, {tracks: tracks, language: language|default('')}) }}>
+    <select {{ stimulus_target(controller, 'language') }} {{ stimulus_action(controller, 'choose', 'change') }} aria-label="{{ languageLabel|default('Language') }}">
+        {% for code, track in tracks %}
+            <option value="{{ code }}">{{ labels[code]|default(code) }}</option>
+        {% endfor %}
+    </select>
+    <button type="button" {{ stimulus_target(controller, 'play') }} {{ stimulus_action(controller, 'playAll') }}>{{ listen|default('Listen') }}</button>
+</div>

@@ -1,0 +1,52 @@
+{
+    "name": "survos/cicerone-bundle",
+    "description": "Multilingual audio guides: translate a tour stop or catalog record through lingua (lecto) and voice it in the same character's voice on VoiceStudio, with a take cache, Whisper checks and a Listen button.",
+    "type": "symfony-bundle",
+    "license": "MIT",
+    "keywords": [
+        "symfony-ux",
+        "symfony",
+        "audio-guide",
+        "tts",
+        "voicestudio",
+        "translation",
+        "whisper"
+    ],
+    "require": {
+        "php": "^8.5",
+        "ext-intl": "*",
+        "survos/kit-bundle": "^2.47",
+        "symfony/config": "^8.1",
+        "symfony/dependency-injection": "^8.1",
+        "symfony/filesystem": "^8.1",
+        "symfony/http-client": "^8.1",
+        "symfony/http-kernel": "^8.1",
+        "symfony/mime": "^8.1",
+        "symfony/process": "^8.1"
+    },
+    "require-dev": {
+        "phpunit/phpunit": "^13.4",
+        "survos/lingua-bundle": "^2.47"
+    },
+    "suggest": {
+        "survos/lingua-bundle": "Translation through lingua with its lecto engine (LinguaTranslator). Without it, only the source language and translations already in the book are voiced."
+    },
+    "autoload": {
+        "psr-4": {
+            "Survos\\CiceroneBundle\\": "src/"
+        }
+    },
+    "autoload-dev": {
+        "psr-4": {
+            "Survos\\CiceroneBundle\\Tests\\": "tests/"
+        }
+    },
+    "extra": {
+        "symfony": {
+            "bundle": "Survos\\CiceroneBundle\\SurvosCiceroneBundle"
+        }
+    },
+    "config": {
+        "sort-packages": true
+    }
+}

@@ -1,0 +1,20 @@
+{
+  "name": "@survos/cicerone-bundle",
+  "description": "Listen buttons for multilingual audio guides: a language picker, play the whole stop or one line.",
+  "license": "MIT",
+  "version": "1.0.0",
+  "symfony": {
+    "controllers": {
+      "listen": {
+        "main": "src/controllers/listen_controller.js",
+        "webpackMode": "eager",
+        "fetch": "lazy",
+        "enabled": true
+      }
+    },
+    "importmap": {}
+  },
+  "peerDependencies": {
+    "@hotwired/stimulus": "^3.2.0"
+  }
+}
