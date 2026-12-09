@@ -70,7 +70,7 @@ them; otherwise the narrator reads their words ("Stone himself put it this way: 
 
 ```yaml
 survos_cicerone:
-    voicestudio_url: '%env(VOICESTUDIO_URL)%'          # e.g. http://127.0.0.1:3920 (the Omen, tunnelled)
+    voicestudio_url: '%env(VOICESTUDIO_URL)%'          # e.g. http://127.0.0.1:3921 (the Omen's GPU broker, tunnelled)
     voicestudio_api_key: '%env(default::VOICESTUDIO_API_KEY)%'  # .env.local only
     takes_dir: '%kernel.project_dir%/public/guide'
     public_prefix: /guide

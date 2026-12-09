@@ -34,7 +34,7 @@ final class SurvosCiceroneBundle extends AbstractUxBundle
     {
         $definition->rootNode()
             ->children()
-                ->scalarNode('voicestudio_url')->defaultValue('%env(default::VOICESTUDIO_URL)%')->info('VoiceStudio base URL, e.g. http://127.0.0.1:3920 (the Omen, through its tunnel).')->end()
+                ->scalarNode('voicestudio_url')->defaultValue('%env(default::VOICESTUDIO_URL)%')->info('VoiceStudio base URL, e.g. http://127.0.0.1:3921 (the GPU broker on the Omen, through its tunnel; :3920 is VoiceStudio direct).')->end()
                 ->scalarNode('voicestudio_api_key')->defaultValue('%env(default::VOICESTUDIO_API_KEY)%')->info('Bearer key, for a VoiceStudio that asks for one. Set in .env.local only.')->end()
                 ->floatNode('timeout')->defaultValue(300)->end()
                 ->scalarNode('takes_dir')->defaultValue('%kernel.project_dir%/public/guide')->info('Where takes and translations are kept, one directory per set and language.')->end()
@@ -53,7 +53,7 @@ final class SurvosCiceroneBundle extends AbstractUxBundle
 
         $services->set(VoiceStudioClient::class)
             ->arg('$http', service('http_client'))
-            ->arg('$baseUrl', $config['voicestudio_url'] ?: 'http://127.0.0.1:3920')
+            ->arg('$baseUrl', $config['voicestudio_url'] ?: 'http://127.0.0.1:3921')
             ->arg('$apiKey', $config['voicestudio_api_key'])
             ->arg('$timeout', $config['timeout'])
             ->public();

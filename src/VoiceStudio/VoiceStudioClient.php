@@ -13,15 +13,16 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * VoiceStudio's HTTP API: POST /generate (text to a WAV) and POST /v1/audio/transcriptions (Whisper,
  * OpenAI-compatible).
  *
- * VoiceStudio speaks one line at a time for everyone who shares it and answers 429 while busy; generate()
- * waits and tries again rather than failing a long batch. The key, when the host asks for one, is sent as a
- * Bearer token and never logged.
+ * VoiceStudio speaks one line at a time for everyone who shares it and answers 429 while busy; the Omen's GPU
+ * broker (:3921) also answers 429 while another app's batch holds the GPU, and 503 when VRAM is short, both
+ * with Retry-After. generate() and transcribe() wait and try again rather than failing a long batch. The key,
+ * when the host asks for one, is sent as a Bearer token and never logged.
  */
 final class VoiceStudioClient
 {
     public function __construct(
         private readonly HttpClientInterface $http,
-        private readonly string $baseUrl = 'http://127.0.0.1:3920',
+        private readonly string $baseUrl = 'http://127.0.0.1:3921',
         private readonly ?string $apiKey = null,
         private readonly float $timeout = 300,
         /** How long to wait between tries while VoiceStudio is busy (429), and how many tries. */
@@ -63,7 +64,7 @@ final class VoiceStudioClient
         $fields[] = ['timestamp_granularities[]' => 'segment'];
         $fields[] = ['timestamp_granularities[]' => 'word'];
 
-        return Transcript::fromVerboseJson(json_decode($this->post('/v1/audio/transcriptions', $fields), true, flags: \JSON_THROW_ON_ERROR));
+        return Transcript::fromVerboseJson(json_decode($this->post('/v1/audio/transcriptions', $fields, retryWhileBusy: true), true, flags: \JSON_THROW_ON_ERROR));
     }
 
     /**
@@ -85,15 +86,15 @@ final class VoiceStudioClient
             $form = new FormDataPart($fields);
             $response = $this->http->request('POST', $url, [
                 'auth_bearer' => $this->apiKey ?: null,
-                'headers' => $form->getPreparedHeaders()->toArray(),
+                'headers' => [...$form->getPreparedHeaders()->toArray(), 'X-Broker-Client: cicerone', 'X-Broker-Wait: 60'],
                 'body' => $form->bodyToIterable(),
                 'timeout' => $this->timeout,
             ]);
             $status = $response->getStatusCode();
-            if (429 !== $status || !$retryWhileBusy || $try >= $this->busyTries) {
+            if (!\in_array($status, [429, 503], true) || !$retryWhileBusy || $try >= $this->busyTries) {
                 break;
             }
-            sleep($this->busyWaitSeconds);
+            sleep(max(1, min(60, (int) ($response->getHeaders(false)['retry-after'][0] ?? $this->busyWaitSeconds))));
         }
         if (200 !== $status) {
             throw new VoiceStudioException(\sprintf('VoiceStudio %s answered %d: %s', $path, $status, mb_substr($response->getContent(false), 0, 300)), $status);
