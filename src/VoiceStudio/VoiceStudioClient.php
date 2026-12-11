@@ -14,9 +14,11 @@ use Symfony\Contracts\HttpClient\HttpClientInterface;
  * OpenAI-compatible).
  *
  * VoiceStudio speaks one line at a time for everyone who shares it and answers 429 while busy; the Omen's GPU
- * broker (:3921) also answers 429 while another app's batch holds the GPU, and 503 when VRAM is short, both
- * with Retry-After. generate() and transcribe() wait and try again rather than failing a long batch. The key,
- * when the host asks for one, is sent as a Bearer token and never logged.
+ * broker (:3921) also answers 429 while another app's batch has its turn. generate() and transcribe() wait
+ * those out by Retry-After, for at most $maxBusySeconds in all. A 503 with a reason (the GPU is claimed for other
+ * work, its memory is held by another workload, VoiceStudio is down) is not waited for: it throws
+ * VoiceStudioBusyException at once, with who holds the GPU and when to come back. health() reads the broker's
+ * state before a batch. The key, when the host asks for one, is sent as a Bearer token and never logged.
  */
 final class VoiceStudioClient
 {
@@ -28,6 +30,8 @@ final class VoiceStudioClient
         /** How long to wait between tries while VoiceStudio is busy (429), and how many tries. */
         private readonly int $busyWaitSeconds = 15,
         private readonly int $busyTries = 40,
+        /** The most a call waits in all for its turn (429) before giving up with the reason. */
+        private readonly int $maxBusySeconds = 1800,
     ) {
     }
 
@@ -68,6 +72,23 @@ final class VoiceStudioClient
     }
 
     /**
+     * The broker's state, from GET /broker/health: {state: ready|paused|gpu|down, busy: {busy, holder, since,
+     * retry_after}|null, lease, ...}. Null when VoiceStudio is reached directly (no broker) or not at all.
+     *
+     * @return array<string, mixed>|null
+     */
+    public function health(): ?array
+    {
+        try {
+            $response = $this->http->request('GET', rtrim($this->baseUrl, '/').'/broker/health', ['timeout' => 15]);
+
+            return 200 === $response->getStatusCode() ? $response->toArray(false) : null;
+        } catch (\Throwable) {
+            return null;
+        }
+    }
+
+    /**
      * OmniVoice takes the language by its English name ("Spanish"); apps speak ISO 639-1 ("es").
      */
     public static function languageName(string $code): string
@@ -81,6 +102,7 @@ final class VoiceStudioClient
     private function post(string $path, array $fields, bool $retryWhileBusy = false): string
     {
         $url = rtrim($this->baseUrl, '/').$path;
+        $waited = 0;
         for ($try = 1;; ++$try) {
             // A form body is a one-shot iterable: build it again for every try.
             $form = new FormDataPart($fields);
@@ -91,10 +113,23 @@ final class VoiceStudioClient
                 'timeout' => $this->timeout,
             ]);
             $status = $response->getStatusCode();
-            if (!\in_array($status, [429, 503], true) || !$retryWhileBusy || $try >= $this->busyTries) {
+            if (!\in_array($status, [429, 503], true)) {
                 break;
             }
-            sleep(max(1, min(60, (int) ($response->getHeaders(false)['retry-after'][0] ?? $this->busyWaitSeconds))));
+            $retryAfter = (int) ($response->getHeaders(false)['retry-after'][0] ?? $this->busyWaitSeconds);
+            $body = json_decode($response->getContent(false), true);
+            if (503 === $status && \is_array($body) && isset($body['busy'])) {
+                throw VoiceStudioBusyException::fromBody($status, $body, $retryAfter);
+            }
+            $sleep = max(1, min(60, $retryAfter));
+            if (!$retryWhileBusy || $try >= $this->busyTries || $waited + $sleep > $this->maxBusySeconds) {
+                if (\is_array($body) && isset($body['busy'])) {
+                    throw VoiceStudioBusyException::fromBody($status, $body, $retryAfter);
+                }
+                break;
+            }
+            sleep($sleep);
+            $waited += $sleep;
         }
         if (200 !== $status) {
             throw new VoiceStudioException(\sprintf('VoiceStudio %s answered %d: %s', $path, $status, mb_substr($response->getContent(false), 0, 300)), $status);
